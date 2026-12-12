@@ -366,7 +366,7 @@ def _plan_record(
     )
 
     if status in PLAN_CLOSEOUT_STATUS_ALIASES:
-        failures.append(_plan_closeout_status_failure(relative_path, status))
+        failures.append(_plan_closeout_status_failure(relative_path, plan_id, status))
     elif status and status not in PLAN_STATUSES:
         failures.append(f"{relative_path}: invalid status {status!r}")
     _validate_plan_step_state(relative_path, status, steps, failures)
@@ -385,14 +385,12 @@ def _plan_record(
     )
 
 
-def _plan_closeout_status_failure(relative_path: str, status: str) -> str:
+def _plan_closeout_status_failure(relative_path: str, plan_id: str, status: str) -> str:
+    plan_label = plan_id or "<plan-id>"
     return (
         f"{relative_path}: {status!r} is not a plan status; closeout is a process. "
-        "Move durable information into design docs, ADRs, requirements, tests, or "
-        "release notes, complete the required design-doc-intent-audit, "
-        "test-runtime-impact-audit, and external-review checks, delete the temporary "
-        "plan/log files from the active plan root, then rerun "
-        "dev-std audit . --scope docs.plans."
+        'Set status = "pending", move lasting notes into docs, then run: '
+        f"dev-std plan close {plan_label} --delete"
     )
 
 
@@ -660,7 +658,10 @@ def _validate_plan_step_state(
     if plan_status == "pending" and active_steps:
         failures.append(f"{relative_path}: pending plan cannot have active steps")
     if plan_status == "active" and all(step.status == "done" for step in steps):
-        failures.append(f"{relative_path}: all steps are done but plan is still active")
+        failures.append(
+            f"{relative_path}: all steps are done but plan is still active "
+            "(set its status to pending)"
+        )
 
 
 def _validate_closeout_step_order(
@@ -713,7 +714,10 @@ def _validate_plan_exit_criteria_state(
             + ", ".join(missing_required_criteria)
         )
     if plan_status == "active" and all(criterion.status == "met" for criterion in exit_criteria):
-        failures.append(f"{relative_path}: all exit criteria are met but plan is still active")
+        failures.append(
+            f"{relative_path}: all exit criteria are met but plan is still active "
+            "(set its status to pending)"
+        )
 
 
 def _mapping_value(value: object) -> Mapping[str, object] | None:

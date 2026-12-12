@@ -7,10 +7,80 @@
 <body data-design="documentation-standard" data-doc-status="accepted">
   <h1>Documentation Standard</h1>
   <p>
-    Public design docs are human-reviewable contract context. They must make
-    their maturity explicit so agents, reviewers, and signoff gates can
-    distinguish accepted behavior from work in progress.
+    Design docs explain how a project works and what it promises. Each page
+    says how settled it is, so readers can tell finished behavior from work in
+    progress.
   </p>
+
+  <h2>Write For People</h2>
+  <p>
+    Docs are for people first. A reader should be able to skim a page and know
+    what the thing does, why it matters and how to use it. Agents read the same
+    pages, and plain writing helps them too.
+  </p>
+  <ul>
+    <li>Start with what it does and why someone would care. Rules and edge cases come after.</li>
+    <li>Use everyday words and short sentences, one idea each.</li>
+    <li>Show an example before explaining the rules.</li>
+    <li>Describe the product, not the process that built it. Plans, reviews and agent
+      workflow belong in plans and commit messages.</li>
+    <li>Name things the way a user would. Define a term the first time you need it, or
+      leave it out.</li>
+    <li>Read it aloud. If you would not say it to a colleague, rewrite it.</li>
+  </ul>
+  <p>
+    Some words come from process talk and make docs harder to read. Use the
+    plain word instead:
+  </p>
+  <table>
+    <tr><th>Instead of</th><th>Write</th></tr>
+    <tr><td><code>gate</code></td><td>check</td></tr>
+    <tr><td><code>provenance</code></td><td>where it came from</td></tr>
+    <tr><td><code>oracle</code></td><td>reference output</td></tr>
+    <tr><td><code>load-bearing</code></td><td>important</td></tr>
+    <tr><td><code>governance</code></td><td>rules</td></tr>
+    <tr><td><code>surface</code></td><td>API or commands</td></tr>
+    <tr><td><code>lane</code>, <code>slice</code></td><td>path, change or step</td></tr>
+    <tr><td><code>canonical</code></td><td>standard</td></tr>
+    <tr><td><code>evidence</code></td><td>results or proof</td></tr>
+  </table>
+  <p>
+    A word is fine when it is the right word for the subject, like a logic
+    <code>gate</code> in an electronics doc.
+  </p>
+  <p>Projects can put this line in their <code>AGENTS.md</code>:</p>
+  <pre><code>- Write docs for people: plain words, short sentences, an example first.
+  `dev-std audit --scope docs.prose` lists process words to replace.</code></pre>
+
+  <h3>The docs.prose check</h3>
+  <p>
+    <code>dev-std audit</code> reads <code>README.md</code> and the Markdown and
+    HTML files under <code>docs/</code>, skipping code, links and plan folders.
+    It lists each process word it finds with a plain word to use instead. It
+    only warns and never fails the audit. Projects can tune it:
+  </p>
+  <pre><code>[documentation.prose]
+paths = ["README.md", "docs/**/*.md", "public_release/docs/**/*.md"]
+ignore = ["docs/generated"]
+allow = ["gate"]                 # an electronics project
+words = { "posture" = "approach" }</code></pre>
+  <p>
+    One page can allow a word for itself with
+    <code>&lt;!-- dev-std: allow gate --&gt;</code>.
+  </p>
+
+  <h3>Readability review</h3>
+  <p>
+    A word list cannot tell whether a page is a pleasure to read. When a plan
+    changes docs that people read, the external review also asks:
+  </p>
+  <ol>
+    <li>After the first paragraph, can a new engineer say what this is and why it matters?</li>
+    <li>Is there an example a reader can copy?</li>
+    <li>Would you say each sentence out loud to a colleague?</li>
+    <li>Does the page describe the product rather than how it was built or reviewed?</li>
+    <li>Could anything be cut without losing meaning?</li>
+  </ol>
 
   <h2>Design Doc Status Marker</h2>
   <p>
@@ -165,6 +235,19 @@ status = "pending"
     slower-lane splitting decisions for long-running tests. After the durable
     artifacts carry the useful history, the temporary plan and attached logs
     should be deleted from the active plan root.
+  </p>
+  <p>
+    Finishing a plan takes only commands. Mark each step done with
+    <code>dev-std plan step status &lt;plan&gt; &lt;step&gt; done</code>. An exit
+    criterion with the same id as a step follows that step: it is met when the
+    step is done and goes back to pending if the step is reopened. Mark the
+    others, such as <code>signoff</code>, with
+    <code>dev-std plan criterion status &lt;plan&gt; signoff met</code>. When
+    every step is done, or every criterion is met, the plan moves to
+    <code>pending</code> by itself and the command prints the next step.
+    <code>dev-std plan close &lt;plan&gt;</code> then lists anything left, and
+    <code>--delete</code> removes the plan, its logs and the folders they leave
+    empty. A configured plan root folder is never removed.
   </p>
   <p>
     Plans must declare <code>[[steps]]</code> metadata with <code>id</code>,

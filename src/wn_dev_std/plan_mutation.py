@@ -10,7 +10,12 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import cast
 
-from wn_dev_std.plan_hygiene import PLAN_STATUSES, PLAN_STEP_STATUSES, PlanRecord
+from wn_dev_std.plan_hygiene import (
+    PLAN_EXIT_CRITERION_STATUSES,
+    PLAN_STATUSES,
+    PLAN_STEP_STATUSES,
+    PlanRecord,
+)
 from wn_dev_std.plan_reader import PlanReadContext
 
 
@@ -23,12 +28,12 @@ class PlanMutationResult:
 
 
 @dataclass(frozen=True, slots=True)
-class StepBlock:
-    """Line range for one step table in TOML front matter."""
+class TableBlock:
+    """Line range for one array-of-tables entry in TOML front matter."""
 
     start: int
     end: int
-    step_id: str
+    item_id: str
 
 
 class PlanMutationError(RuntimeError):
@@ -66,7 +71,7 @@ def create_plan(
     front_matter = _new_plan_front_matter(plan_id, status, created_value, depends_on)
     text = _front_matter_document(front_matter, _plan_body(title, body))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return PlanMutationResult(path, f"created plan {plan_id}")
 
 
@@ -139,10 +144,44 @@ def set_plan_step_status(
 
     path = context.catalog.root / plan.relative_path
     front_matter, body = _split_front_matter(path)
-    block = _required_step_block(front_matter, step_id)
-    updated = _set_value_in_range(front_matter, block.start, block.end, "status", status)
+    updated = _set_block_status(front_matter, "steps", step_id, status)
+    notes = [f"set step {step_id} status to {status}"]
+    criteria = {item.criterion_id: item.status for item in plan.exit_criteria}
+    linked_status = _linked_criterion_status(criteria.get(step_id), status)
+    if linked_status is not None:
+        updated = _set_block_status(updated, "exit_criteria", step_id, linked_status)
+        criteria[step_id] = linked_status
+        notes.append(f"set exit criterion {step_id} to {linked_status}")
+    steps = {item.step_id: item.status for item in plan.steps} | {step_id: status}
+    updated = _finish_if_complete(plan, updated, steps, criteria, notes)
     _write_front_matter_document(path, updated, body)
-    return PlanMutationResult(path, f"set step {step_id} status to {status}")
+    return PlanMutationResult(path, "; ".join(notes))
+
+
+def set_plan_exit_criterion_status(
+    context: PlanReadContext,
+    plan_id: str,
+    criterion_id: str,
+    status: str,
+) -> PlanMutationResult:
+    """Set an existing exit criterion's status."""
+    _ensure_catalog_compliant(context)
+    _validate_status(status, PLAN_EXIT_CRITERION_STATUSES, "exit criterion status")
+    plan = _required_plan(context, plan_id)
+    criteria = {item.criterion_id: item.status for item in plan.exit_criteria}
+    if criterion_id not in criteria:
+        known = ", ".join(criteria) or "none"
+        raise PlanMutationError(f"exit criterion not found: {criterion_id} (plan has: {known})")
+    criteria[criterion_id] = status
+
+    path = context.catalog.root / plan.relative_path
+    front_matter, body = _split_front_matter(path)
+    updated = _set_block_status(front_matter, "exit_criteria", criterion_id, status)
+    notes = [f"set exit criterion {criterion_id} to {status}"]
+    steps = {item.step_id: item.status for item in plan.steps}
+    updated = _finish_if_complete(plan, updated, steps, criteria, notes)
+    _write_front_matter_document(path, updated, body)
+    return PlanMutationResult(path, "; ".join(notes))
 
 
 def create_plan_log(
@@ -177,7 +216,7 @@ def create_plan_log(
     ]
     text = _front_matter_document(front_matter, _log_body(body, step_id))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return PlanMutationResult(path, f"created log {resolved_log_id} for plan {plan_id}")
 
 
@@ -312,8 +351,6 @@ def _validate_step_transition(
     _validate_step_dependencies(plan, depends_on)
     if status == "active":
         _validate_active_step_transition(plan, step_id)
-    if status == "done":
-        _validate_done_step_transition(plan, step_id, status)
 
 
 def _validate_step_dependencies(plan: PlanRecord, depends_on: tuple[str, ...]) -> None:
@@ -332,13 +369,43 @@ def _validate_active_step_transition(plan: PlanRecord, step_id: str) -> None:
         raise PlanMutationError("pending plans cannot have active steps")
 
 
-def _validate_done_step_transition(plan: PlanRecord, step_id: str, status: str) -> None:
+def _linked_criterion_status(criterion_status: str | None, step_status: str) -> str | None:
+    """Keep an exit criterion in step with the step of the same id."""
+    if criterion_status is None:
+        return None
+    if step_status == "done" and criterion_status != "met":
+        return "met"
+    if step_status != "done" and criterion_status == "met":
+        return "pending"
+    return None
+
+
+def _finish_if_complete(
+    plan: PlanRecord,
+    front_matter: list[str],
+    steps: dict[str, str],
+    criteria: dict[str, str],
+    notes: list[str],
+) -> list[str]:
+    """Move an active plan to pending once its steps or exit criteria are all finished."""
     if plan.status != "active":
-        return
-    resulting_statuses = [status]
-    resulting_statuses.extend(step.status for step in plan.steps if step.step_id != step_id)
-    if resulting_statuses and all(item == "done" for item in resulting_statuses):
-        raise PlanMutationError("setting all steps done would leave an active plan")
+        return front_matter
+    steps_done = bool(steps) and all(value == "done" for value in steps.values())
+    criteria_met = bool(criteria) and all(value == "met" for value in criteria.values())
+    if not (steps_done or criteria_met):
+        return front_matter
+    active = [step_id for step_id, value in steps.items() if value == "active"]
+    if active:
+        raise PlanMutationError(
+            "this would meet every exit criterion while step "
+            + ", ".join(active)
+            + " is still active; finish that step first"
+        )
+    notes.append(
+        f"plan {plan.plan_id} is finished, so its status is now pending; "
+        f"next: dev-std plan close {plan.plan_id}"
+    )
+    return _set_top_level_value(front_matter, "status", _toml_string("pending"))
 
 
 def _split_front_matter(path: Path) -> tuple[list[str], str]:
@@ -352,7 +419,7 @@ def _split_front_matter(path: Path) -> tuple[list[str], str]:
 
 
 def _write_front_matter_document(path: Path, front_matter: list[str], body: str) -> None:
-    path.write_text(_front_matter_document(front_matter, body), encoding="utf-8")
+    path.write_text(_front_matter_document(front_matter, body), encoding="utf-8", newline="\n")
 
 
 def _front_matter_document(front_matter: list[str], body: str) -> str:
@@ -394,36 +461,44 @@ def _set_value_in_range(
     return updated
 
 
-def _required_step_block(front_matter: list[str], step_id: str) -> StepBlock:
-    for block in _step_blocks(front_matter):
-        if block.step_id == step_id:
+def _set_block_status(front_matter: list[str], table: str, item_id: str, status: str) -> list[str]:
+    block = _required_block(front_matter, table, item_id)
+    return _set_value_in_range(front_matter, block.start, block.end, "status", status)
+
+
+def _required_block(front_matter: list[str], table: str, item_id: str) -> TableBlock:
+    for block in _table_blocks(front_matter, table):
+        if block.item_id == item_id:
             return block
-    raise PlanMutationError(f"step not found in front matter: {step_id}")
+    raise PlanMutationError(f"{table} entry not found in front matter: {item_id}")
 
 
-def _step_blocks(front_matter: list[str]) -> tuple[StepBlock, ...]:
-    starts = [index for index, line in enumerate(front_matter) if line.strip() == "[[steps]]"]
-    blocks: list[StepBlock] = []
-    for start_index, start in enumerate(starts):
-        end = starts[start_index + 1] if start_index + 1 < len(starts) else len(front_matter)
-        step_id = _step_id_from_block(front_matter[start:end])
-        if step_id:
-            blocks.append(StepBlock(start, end, step_id))
+def _table_blocks(front_matter: list[str], table: str) -> tuple[TableBlock, ...]:
+    """Find each [[table]] entry; an entry ends at the next table header of any kind."""
+    headers = [index for index, line in enumerate(front_matter) if line.strip().startswith("[")]
+    blocks: list[TableBlock] = []
+    for header_index, start in enumerate(headers):
+        if front_matter[start].strip() != f"[[{table}]]":
+            continue
+        end = headers[header_index + 1] if header_index + 1 < len(headers) else len(front_matter)
+        item_id = _id_from_block(front_matter[start:end], table)
+        if item_id:
+            blocks.append(TableBlock(start, end, item_id))
     return tuple(blocks)
 
 
-def _step_id_from_block(lines: list[str]) -> str:
+def _id_from_block(lines: list[str], table: str) -> str:
     try:
         parsed = tomllib.loads("\n".join(lines))
     except tomllib.TOMLDecodeError:
         return ""
-    steps = parsed.get("steps")
-    if not isinstance(steps, list) or not steps:
+    entries = parsed.get(table)
+    if not isinstance(entries, list) or not entries:
         return ""
-    first_step = cast(list[object], steps)[0]
-    if not isinstance(first_step, dict):
+    first_entry = cast(list[object], entries)[0]
+    if not isinstance(first_entry, dict):
         return ""
-    raw_id = cast(dict[str, object], first_step).get("id")
+    raw_id = cast(dict[str, object], first_entry).get("id")
     return raw_id.strip() if isinstance(raw_id, str) else ""
 
 

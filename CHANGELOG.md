@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026.12.12
+
+- Add `plan criterion list` and `plan criterion status` so plans finish with
+  commands only (#38). A criterion with a step's id follows that step, and a
+  plan whose steps are all done or criteria all met moves to `pending` itself.
+- `plan close` names the command for each open item, and `--delete` removes the
+  plan folders it leaves empty, never a configured plan root.
+- Write plan and log files with LF line endings on every platform.
+- Add the "Write For People" section to the documentation standard and a
+  warning-only `docs.prose` audit scope that suggests plain words for process
+  words such as "gate", "provenance" and "oracle".
+- Move the TypeSpec template to TypeSpec 1.19.0, which uses `tar` 8 and clears
+  new high-severity `tar` advisories in its dependency audit.
+
 ## 2026.10.26
 
 - Accept one exact Cargo formatter command selecting every package in a proven

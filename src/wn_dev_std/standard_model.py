@@ -25,7 +25,7 @@ CapabilityName = Literal[
     "lit-web-application",
 ]
 
-STANDARD_VERSION = "2026.10.26"
+STANDARD_VERSION = "2026.12.12"
 
 
 @dataclass(frozen=True, slots=True)
