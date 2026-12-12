@@ -47,6 +47,7 @@ from wn_dev_std.native_build import check_native_build_policy
 from wn_dev_std.native_complexity import check_lizard_gate, check_native_signoff_config
 from wn_dev_std.plan_hygiene import check_plan_hygiene_policy
 from wn_dev_std.pr_hygiene import check_pr_hygiene_policy
+from wn_dev_std.prose_check import prose_audit_checks
 from wn_dev_std.root_discovery import load_pyproject, load_standard_config, standard_config_path
 from wn_dev_std.rust_policy import check_rust_policy
 from wn_dev_std.secret_hygiene import check_root_env_policy
@@ -128,6 +129,7 @@ def _run_selected_audit_checks(
     checks.extend(_ci_checks(resolved_root, resolved_config, requested_scopes))
     checks.extend(_test_suite_checks(resolved_root, resolved_config, requested_scopes))
     checks.extend(_plan_checks(resolved_root, resolved_config, requested_scopes))
+    checks.extend(prose_audit_checks(resolved_root, resolved_config, requested_scopes))
     checks.extend(governance_doc_checks(resolved_root, requested_scopes, mode))
     return tuple(checks)
 

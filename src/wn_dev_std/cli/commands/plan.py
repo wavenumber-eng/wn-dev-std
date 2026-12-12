@@ -8,6 +8,7 @@ from typing import cast
 from wn_dev_std.cli.commands import (
     plan_close,
     plan_create,
+    plan_criterion,
     plan_list,
     plan_show,
     plan_status,
@@ -26,6 +27,7 @@ def register(subparsers: SubparserRegistry) -> None:
     command_parsers = parser.add_subparsers(dest="plan_command", metavar="<plan-command>")
     plan_close.register(command_parsers)
     plan_create.register(command_parsers)
+    plan_criterion.register(command_parsers)
     plan_list.register(command_parsers)
     plan_show.register(command_parsers)
     plan_status.register(command_parsers)

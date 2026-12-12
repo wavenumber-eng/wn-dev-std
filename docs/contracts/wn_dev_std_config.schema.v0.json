@@ -321,6 +321,30 @@
             }
           }
         },
+        "prose": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Plain-language warnings (docs.prose) for docs written for people.",
+          "properties": {
+            "paths": {
+              "$ref": "#/$defs/stringArray",
+              "description": "Project-relative glob patterns of docs to read. Defaults to README.md, docs/**/*.md and docs/**/*.html. Plan roots are skipped."
+            },
+            "ignore": {
+              "$ref": "#/$defs/stringArray",
+              "description": "Project-relative folders to skip."
+            },
+            "words": {
+              "type": "object",
+              "additionalProperties": {"type": "string"},
+              "description": "Extra or replacement words to flag, each mapped to the plain word to suggest."
+            },
+            "allow": {
+              "$ref": "#/$defs/stringArray",
+              "description": "Words never flagged in this project, such as 'gate' in electronics docs."
+            }
+          }
+        },
         "cli": {
           "type": "object",
           "additionalProperties": false,
@@ -448,6 +472,7 @@
         "docs.domains",
         "docs.links",
         "docs.plans",
+        "docs.prose",
         "docs.release",
         "docs.requirements",
         "docs.surfaces",

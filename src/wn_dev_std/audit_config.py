@@ -25,6 +25,7 @@ AUDIT_SCOPES = (
     "docs.domains",
     "docs.links",
     "docs.plans",
+    "docs.prose",
     "docs.release",
     "docs.requirements",
     "docs.surfaces",

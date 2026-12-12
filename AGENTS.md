@@ -60,6 +60,11 @@ uv run rack run L99_signoff
 - C++ profile templates live under `docs/templates/cpp/`; keep them aligned
   with `docs/design/cpp-standard.html` and the checker policy.
 
+## Writing Docs
+
+- Write docs for people: plain words, short sentences, an example first.
+  `dev-std audit --scope docs.prose` lists process words to replace.
+
 ## Release Rules
 
 - `main` should represent the latest released/tagged source.

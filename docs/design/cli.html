@@ -30,7 +30,8 @@
       canonical test strategy document,
       <code>docs.surfaces</code>, <code>docs.traceability</code>,
       <code>docs.links</code>, <code>docs.artifacts</code>,
-      <code>docs.vendors</code>, <code>docs.release</code>, and
+      <code>docs.vendors</code>, <code>docs.release</code>,
+      <code>docs.prose</code> (plain-language warnings), and
       <code>tests</code>. Text and JSON
       output are supported. <code>--check-upstream-version</code> performs an
       optional PyPI freshness check and reports only a warning.
@@ -105,16 +106,22 @@
       guidance. When an active or pending plan has all steps done, all exit
       criteria met, and no other plan depends on it,
       <code>plan close --delete</code> removes the exact temporary plan and
-      attached log files. Blocked plans must first be resolved or deliberately
+      attached log files, then the plan folders they leave empty; a configured
+      plan root folder is kept. Blocked plans must first be resolved or deliberately
       returned to pending. Without <code>--delete</code>, the command is
       read-only and prints the finish command. The command then asks callers to
       rerun <code>dev-std audit . --scope docs.plans</code>.
-      <code>plan step</code> lists, adds, or updates structured step state. The
-      command also reports structured exit criteria from
-      <code>[[exit_criteria]]</code> metadata so users and agents can determine
-      whether a plan is ready for closeout. Newly created plans include a default
-      pending exit criterion. Dedicated exit-criterion mutation commands are a
-      future slice. The command discovers the package root by walking upward to
+      <code>plan step</code> lists, adds, or updates structured step state.
+      <code>plan criterion list</code> and
+      <code>plan criterion status &lt;plan&gt; &lt;criterion&gt; met</code> read
+      and set exit criteria. A criterion with the same id as a step follows that
+      step: marking the step done marks the criterion met, and reopening the
+      step sets it back to pending. When a step or criterion change leaves every
+      step done or every criterion met, an active plan moves to
+      <code>pending</code> and the command prints
+      <code>dev-std plan close &lt;plan&gt;</code>. If that would happen while a
+      step is still active, the command refuses and names the step. Plan and log
+      files are written with LF line endings on every platform. The command discovers the package root by walking upward to
       <code>dev-std.toml</code>, legacy <code>wn-dev-std.toml</code>, a
       configured <code>pyproject.toml</code>, or a <code>.git</code> fallback
       boundary.

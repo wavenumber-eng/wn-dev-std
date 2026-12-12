@@ -172,6 +172,7 @@ def test_audit_docs_governance_scopes_run() -> None:
         "docs.traceability",
         "docs.vendors",
         "docs.links",
+        "docs.prose",
         "tests",
     ):
         result = run_cli("audit", "--scope", scope)
@@ -195,6 +196,7 @@ def test_audit_default_all_includes_governance_scopes() -> None:
         "docs.traceability",
         "docs.vendors",
         "docs.links",
+        "docs.prose",
         "tests",
     ):
         assert f'"scope": "{scope}"' in result.stdout

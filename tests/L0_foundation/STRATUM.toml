@@ -260,3 +260,19 @@ name = "Upstream TLS Trust"
 description = "Verify patched roots, host trust isolation, and certificate failure behavior"
 concerns = ["cli", "signoff"]
 test_case_type = "contract"
+
+[[subtests]]
+id = "L0_030"
+file = "test_L0_030_plan_finish_flow.py"
+name = "Plan Finish Flow"
+description = "Finish and close a plan with commands only: criteria, automatic pending, folder cleanup and LF files"
+concerns = ["cli", "docs"]
+test_case_type = "contract"
+
+[[subtests]]
+id = "L0_031"
+file = "test_L0_031_prose_check.py"
+name = "Plain-Language Docs Check"
+description = "Suggest plain words for process words in docs, skipping code, links and plan folders; warn only"
+concerns = ["docs"]
+test_case_type = "audit_meta"

@@ -78,7 +78,7 @@ def _delete_plan(assessment: PlanCloseoutAssessment, root: Path) -> int:
     except PlanCloseoutError as exc:
         print(str(exc))
         return 1
-    print("Deleted temporary closeout files:")
+    print("Deleted temporary closeout files and their empty folders:")
     for path in deleted_paths:
         print(f"- {_relative_path(root, path)}")
     print("Next: dev-std audit . --scope docs.plans")

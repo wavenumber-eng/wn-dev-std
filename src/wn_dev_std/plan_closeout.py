@@ -9,8 +9,8 @@ from wn_dev_std.plan_hygiene import PlanCatalog, PlanRecord
 from wn_dev_std.plan_reader import PlanReadContext
 
 _READINESS_FAILURE_SUFFIXES = (
-    ": all steps are done but plan is still active",
-    ": all exit criteria are met but plan is still active",
+    ": all steps are done but plan is still active (set its status to pending)",
+    ": all exit criteria are met but plan is still active (set its status to pending)",
 )
 
 
@@ -29,6 +29,7 @@ class PlanCloseoutAssessment:
     step_count: int
     exit_criterion_count: int
     blockers: tuple[str, ...]
+    kept_dirs: tuple[Path, ...] = ()
 
     @property
     def ready(self) -> bool:
@@ -54,11 +55,12 @@ def assess_plan_closeout(context: PlanReadContext, plan_id: str) -> PlanCloseout
         step_count=len(plan.steps),
         exit_criterion_count=len(plan.exit_criteria),
         blockers=tuple(blockers),
+        kept_dirs=tuple(catalog.root / plan_root for plan_root in catalog.plan_roots),
     )
 
 
 def delete_closed_plan(assessment: PlanCloseoutAssessment) -> tuple[Path, ...]:
-    """Delete the exact plan and attached log files after a ready assessment."""
+    """Delete the exact plan and attached log files, then the folders they leave empty."""
     if not assessment.ready:
         raise PlanCloseoutError("plan is not ready for closeout")
     paths = (*assessment.log_paths, assessment.plan_path)
@@ -68,7 +70,26 @@ def delete_closed_plan(assessment: PlanCloseoutAssessment) -> tuple[Path, ...]:
             path.unlink()
         except OSError as exc:
             raise PlanCloseoutError(f"could not delete closeout file: {path}: {exc}") from exc
-    return paths
+    return (*paths, *_remove_empty_plan_dirs(assessment, paths))
+
+
+def _remove_empty_plan_dirs(
+    assessment: PlanCloseoutAssessment,
+    deleted: tuple[Path, ...],
+) -> tuple[Path, ...]:
+    """Remove the plan's own folders once empty; never a plan root or the project root."""
+    kept = {path.resolve() for path in (assessment.root, *assessment.kept_dirs)}
+    candidates = {path.parent for path in deleted}
+    removed: list[Path] = []
+    for folder in sorted(candidates, key=lambda item: len(item.parts), reverse=True):
+        if folder.resolve() in kept or not folder.is_dir() or any(folder.iterdir()):
+            continue
+        try:
+            folder.rmdir()
+        except OSError:
+            continue
+        removed.append(folder)
+    return tuple(removed)
 
 
 def _required_plan(catalog: PlanCatalog, plan_id: str) -> PlanRecord:
@@ -94,12 +115,20 @@ def _plan_state_blockers(plan: PlanRecord) -> list[str]:
         blockers.append(f"plan status must be active or pending; currently {plan.status}")
     unfinished_steps = [step.step_id for step in plan.steps if step.status != "done"]
     if unfinished_steps:
-        blockers.append("steps not done: " + ", ".join(unfinished_steps))
+        blockers.append(
+            "steps not done: "
+            + ", ".join(unfinished_steps)
+            + f" (run: dev-std plan step status {plan.plan_id} <step> done)"
+        )
     unmet_criteria = [
         criterion.criterion_id for criterion in plan.exit_criteria if criterion.status != "met"
     ]
     if unmet_criteria:
-        blockers.append("exit criteria not met: " + ", ".join(unmet_criteria))
+        blockers.append(
+            "exit criteria not met: "
+            + ", ".join(unmet_criteria)
+            + f" (run: dev-std plan criterion status {plan.plan_id} <criterion> met)"
+        )
     return blockers
 
 
