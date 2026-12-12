@@ -11,6 +11,8 @@
 - Add the "Write For People" section to the documentation standard and a
   warning-only `docs.prose` audit scope that suggests plain words for process
   words such as "gate", "provenance" and "oracle".
+- Move the TypeSpec template to TypeSpec 1.19.0, which uses `tar` 8 and clears
+  new high-severity `tar` advisories in its dependency audit.
 
 ## 2026.10.26
 
