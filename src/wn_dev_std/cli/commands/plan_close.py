@@ -5,7 +5,12 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from wn_dev_std.cli.commands.plan_common import add_root_argument, context_from_args, string_attr
+from wn_dev_std.cli.commands.plan_common import (
+    add_root_argument,
+    context_from_args,
+    reports_plan_problems,
+    string_attr,
+)
 from wn_dev_std.cli.types import SubparserRegistry
 from wn_dev_std.plan_closeout import (
     PlanCloseoutAssessment,
@@ -19,22 +24,24 @@ def register(subparsers: SubparserRegistry) -> None:
     """Register the subcommand."""
     parser = subparsers.add_parser(
         "close",
-        help="Check closeout readiness and remove a completed plan",
+        help="Check a finished plan and delete it",
         description=(
             "Check that work, durable-document review, test-runtime review, and external "
-            "review are complete; optionally delete the temporary plan and attached logs."
+            "review are complete, then delete the plan, its logs and the folders they "
+            "leave empty. Move lasting notes into docs first."
         ),
     )
     parser.add_argument("plan_id", help="Plan id to close")
     parser.add_argument(
-        "--delete",
+        "--check",
         action="store_true",
-        help="Confirm durable outcomes are recorded and delete the plan and attached logs",
+        help="Only report whether the plan is ready; delete nothing",
     )
     add_root_argument(parser)
     parser.set_defaults(handler=run)
 
 
+@reports_plan_problems
 def run(args: argparse.Namespace) -> int:
     """Run `plan close`."""
     context = context_from_args(args)
@@ -48,8 +55,8 @@ def run(args: argparse.Namespace) -> int:
     if not assessment.ready:
         print("No files deleted. Complete the checklist, then run this command again.")
         return 1
-    if not bool(getattr(args, "delete", False)):
-        print(f"No files deleted. To finish: dev-std plan close {assessment.plan_id} --delete")
+    if bool(getattr(args, "check", False)):
+        print(f"No files deleted (--check). To finish: dev-std plan close {assessment.plan_id}")
         return 0
     return _delete_plan(assessment, context.catalog.root)
 
@@ -78,10 +85,9 @@ def _delete_plan(assessment: PlanCloseoutAssessment, root: Path) -> int:
     except PlanCloseoutError as exc:
         print(str(exc))
         return 1
-    print("Deleted temporary closeout files and their empty folders:")
+    print("Deleted the plan, its logs and their empty folders:")
     for path in deleted_paths:
         print(f"- {_relative_path(root, path)}")
-    print("Next: dev-std audit . --scope docs.plans")
     return 0
 
 

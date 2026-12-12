@@ -9,7 +9,7 @@ from wn_dev_std.cli.commands.plan_common import (
     add_root_argument,
     context_from_args,
     optional_string_attr,
-    print_catalog_failures,
+    reports_plan_problems,
     string_attr,
     string_list_attr,
 )
@@ -36,11 +36,10 @@ def register(subparsers: SubparserRegistry) -> None:
     parser.set_defaults(handler=run)
 
 
+@reports_plan_problems
 def run(args: argparse.Namespace) -> int:
     """Run `plan create`."""
     context = context_from_args(args)
-    if print_catalog_failures(context):
-        return 1
     try:
         result = create_plan(
             context,

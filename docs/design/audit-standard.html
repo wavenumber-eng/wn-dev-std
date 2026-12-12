@@ -21,17 +21,15 @@
   </p>
   <p>
     <code>dev-std plan</code> and <code>dev-std log</code> are workflow
-    helpers over the same catalog. Read and mutation commands operate only on
-    compliant plan catalogs and fail when the same metadata problems reported
-    by <code>docs.plans</code> are present. Routine mutations are
-    non-destructive: <code>plan create</code>, <code>plan status</code>,
+    helpers over the same catalog. A problem in one plan file never stops them:
+    they do their work, then list the problems that <code>docs.plans</code>
+    will report, so a broken plan cannot block work on the others and the
+    command that fixes it can run. Routine mutations are non-destructive: <code>plan create</code>, <code>plan status</code>,
     <code>plan step add</code>, <code>plan step status</code>,
     <code>log show</code>, <code>log create</code>, <code>adr create</code>,
-    and <code>requirement create</code>. <code>plan close</code> is read-only by
-    default and turns the closeout policy into a concrete checklist. Its
-    explicit <code>--delete</code> mode removes only a ready plan and its attached
-    logs after all steps and exit criteria are complete and no plan depends on
-    it. Broader retire and migration commands are future slices.
+    and <code>requirement create</code>. <code>plan close</code> turns the closeout policy into a checklist and
+    deletes a ready plan and its logs once all steps and exit criteria are
+    complete and no plan depends on it. <code>--check</code> only reports.
   </p>
   <p>
     Durable governance docs use adjacent scopes. <code>docs.adrs</code>
@@ -416,10 +414,11 @@ status = "pending"</code></pre>
     the temporary plan and logs from the active plan root, and rerun
     <code>dev-std audit . --scope docs.plans</code> to prove no active-work
     residue remains. <code>dev-std plan close &lt;plan-id&gt;</code> accepts a
-    completed active or pending plan and reports the remaining work and exact
-    finish command. A blocked plan must first be resolved or deliberately
-    returned to pending. Add <code>--delete</code> only after confirming the
-    durable records contain the lasting outcomes.
+    finished plan whose status is active or pending, or a plan someone marked
+    <code>done</code>, <code>closed</code> or <code>complete</code>, and deletes
+    it. Otherwise it lists the remaining work with the command for each item.
+    A blocked plan must first be resolved or returned to pending. Run it only
+    after the durable records contain the lasting outcomes.
   </p>
 
   <h2>ADR And Requirement Audits</h2>

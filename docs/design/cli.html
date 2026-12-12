@@ -102,15 +102,15 @@
       JSON output remains the stable machine-readable form. <code>plan show</code>
       renders one plan by id, <code>plan create</code> writes a new canonical plan,
       <code>plan status</code> updates the plan status, and
-      <code>plan close</code> reports concrete closeout blockers and durable-record
-      guidance. When an active or pending plan has all steps done, all exit
-      criteria met, and no other plan depends on it,
-      <code>plan close --delete</code> removes the exact temporary plan and
-      attached log files, then the plan folders they leave empty; a configured
-      plan root folder is kept. Blocked plans must first be resolved or deliberately
-      returned to pending. Without <code>--delete</code>, the command is
-      read-only and prints the finish command. The command then asks callers to
-      rerun <code>dev-std audit . --scope docs.plans</code>.
+      <code>plan close</code> finishes a plan. When all its steps are done, all
+      exit criteria are met and no other plan depends on it, it deletes the plan,
+      its logs and the folders they leave empty; a configured plan root folder
+      is kept. Otherwise it lists what is left, with the command to run, and
+      deletes nothing. It also closes a plan someone marked <code>done</code>,
+      <code>closed</code> or <code>complete</code>. Blocked plans must first be
+      resolved or returned to pending. <code>--check</code> only reports.
+      A problem in one plan file never stops a plan or log command; each
+      command does its work, then lists the problems left to fix on stderr.
       <code>plan step</code> lists, adds, or updates structured step state.
       <code>plan criterion list</code> and
       <code>plan criterion status &lt;plan&gt; &lt;criterion&gt; met</code> read

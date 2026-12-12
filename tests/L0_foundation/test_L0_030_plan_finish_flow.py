@@ -18,8 +18,8 @@ def test_plan_finishes_and_closes_through_commands_only(tmp_path: Path) -> None:
         assert cli(tmp_path, "plan", "step", "status", PLAN, step_id, "done").returncode == 0
     last = cli(tmp_path, "plan", "step", "status", PLAN, "external-review", "done")
     signoff = cli(tmp_path, "plan", "criterion", "status", PLAN, "signoff", "met")
-    preview = cli(tmp_path, "plan", "close", PLAN)
-    closed = cli(tmp_path, "plan", "close", PLAN, "--delete")
+    preview = cli(tmp_path, "plan", "close", PLAN, "--check")
+    closed = cli(tmp_path, "plan", "close", PLAN)
     audit = cli(tmp_path, "audit", "--scope", "docs.plans")
 
     assert last.returncode == 0
@@ -101,7 +101,7 @@ def test_close_keeps_a_plan_root_that_holds_the_plan_directly(tmp_path: Path) ->
         cli(tmp_path, "plan", "step", "status", "tool", step_id, "done")
     cli(tmp_path, "plan", "criterion", "status", "tool", "signoff", "met")
 
-    closed = cli(tmp_path, "plan", "close", "tool", "--delete")
+    closed = cli(tmp_path, "plan", "close", "tool")
 
     assert closed.returncode == 0
     assert not (tmp_path / "apps" / "tool" / "plan" / "plan.md").exists()

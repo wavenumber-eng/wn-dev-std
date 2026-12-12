@@ -16,7 +16,7 @@ from wn_dev_std.cli.commands.plan_common import (
     context_from_args,
     optional_string_attr,
     output_format,
-    print_catalog_failures,
+    reports_plan_problems,
 )
 from wn_dev_std.cli.commands.text_format import (
     MAX_TEXT_WIDTH,
@@ -48,11 +48,10 @@ def register(subparsers: SubparserRegistry) -> None:
     parser.set_defaults(handler=run)
 
 
+@reports_plan_problems
 def run(args: argparse.Namespace) -> int:
     """Run `log list`."""
     context = context_from_args(args)
-    if print_catalog_failures(context):
-        return 1
     plan_id = optional_string_attr(args, "plan_id")
     if plan_id is not None and not _has_plan(context.catalog, plan_id):
         print(f"plan not found: {plan_id}")

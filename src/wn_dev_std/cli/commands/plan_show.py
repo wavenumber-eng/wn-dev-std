@@ -11,7 +11,7 @@ from wn_dev_std.cli.commands.plan_common import (
     context_from_args,
     find_plan,
     output_format,
-    print_catalog_failures,
+    reports_plan_problems,
     string_attr,
 )
 from wn_dev_std.cli.types import SubparserRegistry
@@ -36,11 +36,10 @@ def register(subparsers: SubparserRegistry) -> None:
     parser.set_defaults(handler=run)
 
 
+@reports_plan_problems
 def run(args: argparse.Namespace) -> int:
     """Run `plan show`."""
     context = context_from_args(args)
-    if print_catalog_failures(context):
-        return 1
     plan_id = string_attr(args, "plan_id")
     plan = find_plan(context.catalog, plan_id)
     if plan is None:
