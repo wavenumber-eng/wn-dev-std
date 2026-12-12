@@ -13,7 +13,7 @@ from wn_dev_std.cli.commands.plan_common import (
     context_from_args,
     find_plan,
     output_format,
-    print_catalog_failures,
+    reports_plan_problems,
     string_attr,
     string_list_attr,
 )
@@ -88,11 +88,10 @@ def run_help(args: argparse.Namespace) -> int:
     return 0
 
 
+@reports_plan_problems
 def run_add(args: argparse.Namespace) -> int:
     """Run `plan step add`."""
     context = context_from_args(args)
-    if print_catalog_failures(context):
-        return 1
     try:
         result = add_plan_step(
             context,
@@ -109,11 +108,10 @@ def run_add(args: argparse.Namespace) -> int:
     return 0
 
 
+@reports_plan_problems
 def run_list(args: argparse.Namespace) -> int:
     """Run `plan step list`."""
     context = context_from_args(args)
-    if print_catalog_failures(context):
-        return 1
     plan_id = string_attr(args, "plan_id")
     plan = find_plan(context.catalog, plan_id)
     if plan is None:
@@ -126,11 +124,10 @@ def run_list(args: argparse.Namespace) -> int:
     return 0
 
 
+@reports_plan_problems
 def run_status(args: argparse.Namespace) -> int:
     """Run `plan step status`."""
     context = context_from_args(args)
-    if print_catalog_failures(context):
-        return 1
     try:
         result = set_plan_step_status(
             context,

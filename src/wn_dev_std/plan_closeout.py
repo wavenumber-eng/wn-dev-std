@@ -5,13 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from wn_dev_std.plan_hygiene import PlanCatalog, PlanRecord
+from wn_dev_std.plan_hygiene import (
+    CLOSEOUT_STATUS_TEXT,
+    PLAN_CLOSEOUT_STATUS_ALIASES,
+    STILL_ACTIVE_TEXT,
+    PlanCatalog,
+    PlanRecord,
+)
 from wn_dev_std.plan_reader import PlanReadContext
 
-_READINESS_FAILURE_SUFFIXES = (
-    ": all steps are done but plan is still active (set its status to pending)",
-    ": all exit criteria are met but plan is still active (set its status to pending)",
-)
+_FINISHED_PLAN_TEXTS = (CLOSEOUT_STATUS_TEXT, STILL_ACTIVE_TEXT)
+_CLOSABLE_STATUSES = ("active", "pending", *PLAN_CLOSEOUT_STATUS_ALIASES)
 
 
 class PlanCloseoutError(RuntimeError):
@@ -38,14 +42,11 @@ class PlanCloseoutAssessment:
 
 
 def assess_plan_closeout(context: PlanReadContext, plan_id: str) -> PlanCloseoutAssessment:
-    """Assess whether a plan can be removed from the active plan catalog."""
+    """Assess whether a plan can be removed; other plans' problems never block it."""
     catalog = context.catalog
     plan = _required_plan(catalog, plan_id)
-    unexpected_failures = _unexpected_catalog_failures(catalog.failures, plan.relative_path)
-    if unexpected_failures:
-        raise PlanCloseoutError("plan catalog is not compliant: " + "; ".join(unexpected_failures))
-
     blockers = _plan_state_blockers(plan)
+    blockers.extend(_plan_file_blockers(catalog.failures, plan.relative_path))
     blockers.extend(_dependent_plan_blockers(catalog, plan_id))
     return PlanCloseoutAssessment(
         plan_id=plan_id,
@@ -93,26 +94,31 @@ def _remove_empty_plan_dirs(
 
 
 def _required_plan(catalog: PlanCatalog, plan_id: str) -> PlanRecord:
-    plan = next((item for item in catalog.plans if item.plan_id == plan_id), None)
-    if plan is None:
+    matches = [item for item in catalog.plans if item.plan_id == plan_id]
+    if not matches:
         raise PlanCloseoutError(f"plan not found: {plan_id}")
-    return plan
+    if len(matches) > 1:
+        paths = ", ".join(item.relative_path for item in matches)
+        raise PlanCloseoutError(f"plan id {plan_id} is used by more than one plan: {paths}")
+    return matches[0]
 
 
-def _unexpected_catalog_failures(failures: tuple[str, ...], plan_path: str) -> tuple[str, ...]:
-    return tuple(failure for failure in failures if not _is_readiness_failure(failure, plan_path))
-
-
-def _is_readiness_failure(failure: str, plan_path: str) -> bool:
-    return failure.startswith(f"{plan_path}:") and any(
-        failure.endswith(suffix) for suffix in _READINESS_FAILURE_SUFFIXES
-    )
+def _plan_file_blockers(failures: tuple[str, ...], plan_path: str) -> list[str]:
+    """Problems in the plan's own file, except the ones that only say it is finished."""
+    prefix = f"{plan_path}: "
+    return [
+        "fix the plan file first: " + failure.removeprefix(prefix)
+        for failure in failures
+        if failure.startswith(prefix) and not any(text in failure for text in _FINISHED_PLAN_TEXTS)
+    ]
 
 
 def _plan_state_blockers(plan: PlanRecord) -> list[str]:
     blockers: list[str] = []
-    if plan.status not in {"active", "pending"}:
-        blockers.append(f"plan status must be active or pending; currently {plan.status}")
+    if plan.status not in _CLOSABLE_STATUSES:
+        blockers.append(
+            f"plan status is {plan.status!r} (run: dev-std plan status {plan.plan_id} pending)"
+        )
     unfinished_steps = [step.step_id for step in plan.steps if step.status != "done"]
     if unfinished_steps:
         blockers.append(

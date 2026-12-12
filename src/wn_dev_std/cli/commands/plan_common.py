@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import functools
+import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, cast
 
@@ -45,14 +48,38 @@ def context_from_args(args: argparse.Namespace) -> PlanReadContext:
     return load_plan_read_context(Path(string_attr(args, "root")))
 
 
-def print_catalog_failures(context: PlanReadContext) -> bool:
-    """Print catalog validation failures and report whether failures exist."""
-    if not context.catalog.failures:
-        return False
-    print("plan catalog is not compliant:")
-    for failure in context.catalog.failures:
-        print(f"- {failure}")
-    return True
+MAX_LISTED_PROBLEMS = 10
+CommandRun = Callable[[argparse.Namespace], int]
+
+
+def reports_plan_problems(run: CommandRun) -> CommandRun:
+    """Run a plan or log command, then note any plan file problems left to fix.
+
+    Problems never stop a command: a broken plan elsewhere must not block work on
+    this one, and the command may be the fix. The audit still fails on them.
+    """
+
+    @functools.wraps(run)
+    def run_and_report(args: argparse.Namespace) -> int:
+        exit_code = run(args)
+        failures = context_from_args(args).catalog.failures
+        if failures:
+            print(
+                f"Note: {len(failures)} plan file problem(s) to fix; "
+                "the audit fails until they are fixed:",
+                file=sys.stderr,
+            )
+            for failure in failures[:MAX_LISTED_PROBLEMS]:
+                print(f"- {failure}", file=sys.stderr)
+            if len(failures) > MAX_LISTED_PROBLEMS:
+                hidden = len(failures) - MAX_LISTED_PROBLEMS
+                print(
+                    f"- ... and {hidden} more (run: dev-std audit . --scope docs.plans)",
+                    file=sys.stderr,
+                )
+        return exit_code
+
+    return run_and_report
 
 
 def find_plan(catalog: PlanCatalog, plan_id: str) -> PlanRecord | None:

@@ -15,7 +15,8 @@ def test_plan_help_lists_close_command_and_durable_requirement(tmp_path: Path) -
     assert "close" in plan_help.stdout
     assert close_help.returncode == 0
     assert "durable-document review" in close_help.stdout
-    assert "--delete" in close_help.stdout
+    assert "--check" in close_help.stdout
+    assert "--delete" not in close_help.stdout
 
 
 def test_plan_close_lists_concrete_blockers_without_deleting(tmp_path: Path) -> None:
@@ -37,13 +38,13 @@ def test_plan_close_ready_preview_gives_exact_finish_command(tmp_path: Path) -> 
     write_plan_config(tmp_path)
     write_plan(tmp_path, "pcb-a0", ready=True)
 
-    result = run_cli(tmp_path, "plan", "close", "pcb-a0")
+    result = run_cli(tmp_path, "plan", "close", "pcb-a0", "--check")
 
     assert result.returncode == 0
     assert "Plan pcb-a0 is ready for closeout" in result.stdout
     assert "All 4 steps are done" in result.stdout
     assert "All 4 exit criteria are met" in result.stdout
-    assert "dev-std plan close pcb-a0 --delete" in result.stdout
+    assert "No files deleted (--check). To finish: dev-std plan close pcb-a0" in result.stdout
     assert plan_path(tmp_path, "pcb-a0").exists()
 
 
@@ -54,14 +55,14 @@ def test_plan_close_delete_removes_only_plan_and_attached_logs(tmp_path: Path) -
     retained_path = tmp_path / "docs" / "plans" / "README.md"
     write_file(retained_path, "Plan root index.\n")
 
-    result = run_cli(tmp_path, "plan", "close", "pcb-a0", "--delete")
+    result = run_cli(tmp_path, "plan", "close", "pcb-a0")
 
     assert result.returncode == 0
     assert not plan_path(tmp_path, "pcb-a0").exists()
     assert not log_path.exists()
     assert retained_path.exists()
-    assert "Deleted temporary closeout files" in result.stdout
-    assert "Next: dev-std audit . --scope docs.plans" in result.stdout
+    assert "Deleted the plan, its logs and their empty folders" in result.stdout
+    assert result.stderr == ""
     audit = run_cli(tmp_path, "audit", "--scope", "docs.plans")
     assert audit.returncode == 0
 
@@ -85,7 +86,7 @@ def test_plan_close_delete_accepts_completed_pending_plan(tmp_path: Path) -> Non
         "external-review",
         "done",
     )
-    result = run_cli(tmp_path, "plan", "close", "pcb-a0", "--delete")
+    result = run_cli(tmp_path, "plan", "close", "pcb-a0")
 
     assert step.returncode == 0
     assert result.returncode == 0
@@ -97,10 +98,10 @@ def test_plan_close_blocks_completed_blocked_plan(tmp_path: Path) -> None:
     write_plan_config(tmp_path)
     write_plan(tmp_path, "pcb-a0", ready=True, status="blocked")
 
-    result = run_cli(tmp_path, "plan", "close", "pcb-a0", "--delete")
+    result = run_cli(tmp_path, "plan", "close", "pcb-a0")
 
     assert result.returncode == 1
-    assert "plan status must be active or pending; currently blocked" in result.stdout
+    assert "plan status is 'blocked' (run: dev-std plan status pcb-a0 pending)" in result.stdout
     assert plan_path(tmp_path, "pcb-a0").exists()
 
 
@@ -109,12 +110,78 @@ def test_plan_close_blocks_deletion_when_another_plan_depends_on_it(tmp_path: Pa
     write_plan(tmp_path, "pcb-a0", ready=True)
     write_plan(tmp_path, "next-plan", ready=False, depends_on="pcb-a0")
 
-    result = run_cli(tmp_path, "plan", "close", "pcb-a0", "--delete")
+    result = run_cli(tmp_path, "plan", "close", "pcb-a0")
 
     assert result.returncode == 1
     assert "dependent plans still reference this plan: next-plan" in result.stdout
     assert "No files deleted" in result.stdout
     assert plan_path(tmp_path, "pcb-a0").exists()
+
+
+def test_plan_close_finishes_a_plan_marked_done_the_old_way(tmp_path: Path) -> None:
+    write_plan_config(tmp_path)
+    write_plan(tmp_path, "pcb-a0", ready=True, status="done")
+
+    result = run_cli(tmp_path, "plan", "close", "pcb-a0")
+
+    assert result.returncode == 0
+    assert not plan_path(tmp_path, "pcb-a0").exists()
+    assert run_cli(tmp_path, "audit", "--scope", "docs.plans").returncode == 0
+
+
+def test_plan_status_repairs_a_plan_marked_done(tmp_path: Path) -> None:
+    write_plan_config(tmp_path)
+    write_plan(tmp_path, "pcb-a0", ready=True, status="done")
+
+    result = run_cli(tmp_path, "plan", "status", "pcb-a0", "pending")
+
+    assert result.returncode == 0
+    assert 'status = "pending"' in plan_path(tmp_path, "pcb-a0").read_text(encoding="utf-8")
+    assert run_cli(tmp_path, "audit", "--scope", "docs.plans").returncode == 0
+
+
+def test_a_broken_plan_elsewhere_does_not_block_closing(tmp_path: Path) -> None:
+    write_plan_config(tmp_path)
+    write_plan(tmp_path, "pcb-a0", ready=True)
+    write_file(tmp_path / "docs" / "plans" / "old-plan.md", "# Missing front matter\n")
+
+    result = run_cli(tmp_path, "plan", "close", "pcb-a0")
+
+    assert result.returncode == 0
+    assert not plan_path(tmp_path, "pcb-a0").exists()
+    assert "old-plan.md: missing TOML front matter" in result.stderr
+
+
+def test_plan_commands_refuse_a_duplicated_plan_id(tmp_path: Path) -> None:
+    write_plan_config(tmp_path)
+    write_plan(tmp_path, "pcb-a0", ready=True)
+    copy = tmp_path / "docs" / "plans" / "copy" / "plan.md"
+    write_file(copy, plan_path(tmp_path, "pcb-a0").read_text(encoding="utf-8"))
+
+    closed = run_cli(tmp_path, "plan", "close", "pcb-a0")
+    status = run_cli(tmp_path, "plan", "status", "pcb-a0", "pending")
+
+    assert closed.returncode == 1
+    assert status.returncode == 1
+    assert "plan id pcb-a0 is used by more than one plan" in closed.stdout
+    assert "plan id pcb-a0 is used by more than one plan" in status.stdout
+    assert plan_path(tmp_path, "pcb-a0").exists()
+    assert copy.exists()
+
+
+def test_plan_close_lists_problems_in_the_plan_file_itself(tmp_path: Path) -> None:
+    write_plan_config(tmp_path)
+    write_plan(tmp_path, "pcb-a0", ready=True)
+    path = plan_path(tmp_path, "pcb-a0")
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace('depends_on = ["work"]', 'depends_on = ["gone"]', 1), "utf-8")
+
+    result = run_cli(tmp_path, "plan", "close", "pcb-a0")
+
+    assert result.returncode == 1
+    assert "fix the plan file first: step design-doc-intent-audit" in result.stdout
+    assert "No files deleted" in result.stdout
+    assert path.exists()
 
 
 def run_cli(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:

@@ -259,8 +259,8 @@ dev-std plan list
 dev-std plan show pcb-a0
 dev-std plan create pcb-a0 --title "PCB A0"
 dev-std plan status pcb-a0 blocked
+dev-std plan close pcb-a0 --check
 dev-std plan close pcb-a0
-dev-std plan close pcb-a0 --delete
 dev-std plan step add pcb-a0 audit --title "Audit old plans"
 dev-std plan step list pcb-a0
 dev-std log list
@@ -693,13 +693,13 @@ lines, nested step-dependency bullets, and explicit exit-criteria status counts.
 machine-readable form. `dev-std plan list` and `dev-std plan show` report
 exit-criterion status, and `docs.plans` fails active plans with no exit criteria
 or plans whose criteria are all met while the plan still remains active.
-`dev-std plan close <plan-id>` turns the documented closeout workflow into an
-actionable checklist: it lists unfinished steps, unmet exit criteria, and
-dependent plans while reminding the caller to preserve durable outcomes in
-design docs, ADRs, requirements, tests, contracts, or release notes. It does
-not change files by default. Once the plan is ready,
-`dev-std plan close <plan-id> --delete` removes only that temporary plan and
-its attached plan-log files, then directs the caller to rerun the plans audit.
+`dev-std plan close <plan-id>` finishes a plan. It checks that every step is
+done, every exit criterion is met and no other plan depends on it, then deletes
+the plan, its logs and the folders they leave empty. If anything is left, it
+lists it with the command to run and deletes nothing. Move lasting notes into
+design docs, ADRs, requirements, tests, contracts or release notes first.
+`--check` only reports. A plan someone marked `done`, `closed` or `complete`
+closes the same way.
 
 ```toml
 [documentation.plans]
@@ -714,9 +714,10 @@ strict.
 
 The `plan` and `log` commands discover the package root by walking upward to
 `dev-std.toml`, legacy `wn-dev-std.toml`, a `pyproject.toml` with
-`[tool.wn_dev_std]`, or a `.git` fallback boundary. Read and mutation commands
-only operate on a compliant plan
-catalog. The first mutation slice is non-destructive: create plans, set plan
+`[tool.wn_dev_std]`, or a `.git` fallback boundary. A problem in one plan file
+never stops these commands: they do their work, then list the problems left to
+fix on stderr. `dev-std audit` still fails until they are fixed. Two plans with
+the same id stop any command on that id. The commands create plans, set plan
 status, add/update step status, list step ids, and create step-attached logs.
 Use `log create <plan-id> <step-id> --body` for short one-line notes. Use
 `--body-file` for longer Markdown bodies so shell command-line length, newline,

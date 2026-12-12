@@ -351,7 +351,7 @@ def test_log_show_json_is_machine_readable(tmp_path: Path) -> None:
     assert payload["body"] == "Work log body."
 
 
-def test_plan_read_commands_fail_on_noncompliant_catalog(tmp_path: Path) -> None:
+def test_plan_read_commands_note_problems_without_failing(tmp_path: Path) -> None:
     write_file(
         tmp_path / "dev-std.toml",
         standard_config(),
@@ -360,9 +360,10 @@ def test_plan_read_commands_fail_on_noncompliant_catalog(tmp_path: Path) -> None
 
     result = run_cli(tmp_path, "plan", "list")
 
-    assert result.returncode == 1
-    assert "plan catalog is not compliant" in result.stdout
-    assert "missing TOML front matter" in result.stdout
+    assert result.returncode == 0
+    assert "1 plan file problem(s) to fix" in result.stderr
+    assert "missing TOML front matter" in result.stderr
+    assert "missing TOML front matter" not in result.stdout
 
 
 def run_cli(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:

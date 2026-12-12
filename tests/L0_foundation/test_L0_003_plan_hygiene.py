@@ -418,8 +418,8 @@ def test_docs_plans_audit_fails_closeout_status_with_process_guidance(
 
     assert not result.passed
     assert "'complete' is not a plan status; closeout is a process" in result.detail
-    assert 'Set status = "pending", move lasting notes into docs' in result.detail
-    assert "dev-std plan close pcb-a0 --delete" in result.detail
+    assert "Move lasting notes into docs, then run: dev-std plan close pcb-a0" in result.detail
+    assert "--delete" not in result.detail
 
 
 def test_docs_plans_audit_fails_common_closeout_status_aliases(

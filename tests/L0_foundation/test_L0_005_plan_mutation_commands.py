@@ -188,7 +188,7 @@ def test_log_create_rejects_unknown_step(tmp_path: Path) -> None:
     assert "step not found: missing" in result.stdout
 
 
-def test_mutation_commands_fail_on_noncompliant_catalog(tmp_path: Path) -> None:
+def test_a_broken_plan_file_does_not_block_other_plans(tmp_path: Path) -> None:
     write_plan_config(tmp_path)
     write_file(tmp_path / "docs" / "plans" / "old-plan.md", "# Missing front matter\n")
 
@@ -203,8 +203,9 @@ def test_mutation_commands_fail_on_noncompliant_catalog(tmp_path: Path) -> None:
         "2026-06-27",
     )
 
-    assert result.returncode == 1
-    assert "plan catalog is not compliant" in result.stdout
+    assert result.returncode == 0
+    assert (tmp_path / "docs" / "plans" / "pcb-a0" / "plan.md").exists()
+    assert "old-plan.md: missing TOML front matter" in result.stderr
 
 
 def test_plan_status_rejects_pending_plan_with_active_step(tmp_path: Path) -> None:

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026.12.13
+
+- `plan close <plan>` now deletes a finished plan, its logs and their empty
+  folders. `--check` only reports; `--delete` is gone.
+- `plan close` also finishes a plan someone marked `done`, `closed` or
+  `complete`, and `plan status` can set such a plan back to `pending`.
+- A problem in one plan file no longer stops plan and log commands. Each
+  command does its work, then lists the problems left to fix on stderr. The
+  audit still fails on them. Two plans with the same id stop commands on that id.
+- A problem in the plan's own file is listed as a `plan close` blocker.
+
 ## 2026.12.12
 
 - Add `plan criterion list` and `plan criterion status` so plans finish with

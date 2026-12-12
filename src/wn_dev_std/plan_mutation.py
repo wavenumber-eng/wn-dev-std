@@ -1,4 +1,7 @@
-"""Non-destructive plan and work-log mutations."""
+"""Non-destructive plan and work-log mutations.
+
+Problems in other plan files never block a change to this plan; the audit reports them.
+"""
 
 from __future__ import annotations
 
@@ -54,7 +57,6 @@ def create_plan(
     body: str | None = None,
 ) -> PlanMutationResult:
     """Create a new canonical plan document."""
-    _ensure_catalog_compliant(context)
     _validate_path_safe_id("plan id", plan_id)
     _validate_status(status, PLAN_STATUSES, "plan status")
     if _find_plan(context, plan_id) is not None:
@@ -81,7 +83,6 @@ def set_plan_status(
     status: str,
 ) -> PlanMutationResult:
     """Set a plan's top-level status."""
-    _ensure_catalog_compliant(context)
     _validate_status(status, PLAN_STATUSES, "plan status")
     plan = _required_plan(context, plan_id)
     _validate_plan_status_transition(plan, status)
@@ -101,7 +102,6 @@ def add_plan_step(
     depends_on: tuple[str, ...] = (),
 ) -> PlanMutationResult:
     """Add a step to a plan."""
-    _ensure_catalog_compliant(context)
     _validate_step_id(step_id)
     _validate_status(status, PLAN_STEP_STATUSES, "step status")
     plan = _required_plan(context, plan_id)
@@ -134,7 +134,6 @@ def set_plan_step_status(
     status: str,
 ) -> PlanMutationResult:
     """Set an existing step's status."""
-    _ensure_catalog_compliant(context)
     _validate_status(status, PLAN_STEP_STATUSES, "step status")
     plan = _required_plan(context, plan_id)
     existing_step = next((step for step in plan.steps if step.step_id == step_id), None)
@@ -165,7 +164,6 @@ def set_plan_exit_criterion_status(
     status: str,
 ) -> PlanMutationResult:
     """Set an existing exit criterion's status."""
-    _ensure_catalog_compliant(context)
     _validate_status(status, PLAN_EXIT_CRITERION_STATUSES, "exit criterion status")
     plan = _required_plan(context, plan_id)
     criteria = {item.criterion_id: item.status for item in plan.exit_criteria}
@@ -193,7 +191,6 @@ def create_plan_log(
     created: str | None = None,
 ) -> PlanMutationResult:
     """Create a log entry attached to a plan."""
-    _ensure_catalog_compliant(context)
     plan = _required_plan(context, plan_id)
     if not any(step.step_id == step_id for step in plan.steps):
         raise PlanMutationError(f"step not found: {step_id}")
@@ -220,20 +217,18 @@ def create_plan_log(
     return PlanMutationResult(path, f"created log {resolved_log_id} for plan {plan_id}")
 
 
-def _ensure_catalog_compliant(context: PlanReadContext) -> None:
-    if context.catalog.failures:
-        raise PlanMutationError("plan catalog is not compliant")
-
-
 def _find_plan(context: PlanReadContext, plan_id: str) -> PlanRecord | None:
     return next((plan for plan in context.catalog.plans if plan.plan_id == plan_id), None)
 
 
 def _required_plan(context: PlanReadContext, plan_id: str) -> PlanRecord:
-    plan = _find_plan(context, plan_id)
-    if plan is None:
+    matches = [plan for plan in context.catalog.plans if plan.plan_id == plan_id]
+    if not matches:
         raise PlanMutationError(f"plan not found: {plan_id}")
-    return plan
+    if len(matches) > 1:
+        paths = ", ".join(plan.relative_path for plan in matches)
+        raise PlanMutationError(f"plan id {plan_id} is used by more than one plan: {paths}")
+    return matches[0]
 
 
 def _new_plan_front_matter(

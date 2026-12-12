@@ -94,6 +94,8 @@ DEFAULT_PLAN_ROOTS = ("docs/plans",)
 PLAN_DOCUMENT_TYPES = ("plan", "plan_log")
 PLAN_STATUSES = ("active", "pending", "blocked")
 PLAN_CLOSEOUT_STATUS_ALIASES = ("closed", "complete", "completed", "done", "finished")
+CLOSEOUT_STATUS_TEXT = "is not a plan status; closeout is a process"
+STILL_ACTIVE_TEXT = "but plan is still active"
 PLAN_STEP_STATUSES = ("pending", "active", "blocked", "done")
 PLAN_EXIT_CRITERION_STATUSES = ("pending", "met", "blocked")
 GOVERNANCE_DOC_AUDIT_STEP_ID = "design-doc-intent-audit"
@@ -369,8 +371,9 @@ def _plan_record(
         failures.append(_plan_closeout_status_failure(relative_path, plan_id, status))
     elif status and status not in PLAN_STATUSES:
         failures.append(f"{relative_path}: invalid status {status!r}")
-    _validate_plan_step_state(relative_path, status, steps, failures)
-    _validate_plan_exit_criteria_state(relative_path, status, exit_criteria, failures)
+    finish_hint = f"(finish it with: dev-std plan close {plan_id or '<plan-id>'})"
+    _validate_plan_step_state(relative_path, status, steps, failures, finish_hint)
+    _validate_plan_exit_criteria_state(relative_path, status, exit_criteria, failures, finish_hint)
 
     if not plan_id:
         return None
@@ -388,9 +391,8 @@ def _plan_record(
 def _plan_closeout_status_failure(relative_path: str, plan_id: str, status: str) -> str:
     plan_label = plan_id or "<plan-id>"
     return (
-        f"{relative_path}: {status!r} is not a plan status; closeout is a process. "
-        'Set status = "pending", move lasting notes into docs, then run: '
-        f"dev-std plan close {plan_label} --delete"
+        f"{relative_path}: {status!r} {CLOSEOUT_STATUS_TEXT}. "
+        f"Move lasting notes into docs, then run: dev-std plan close {plan_label}"
     )
 
 
@@ -639,6 +641,7 @@ def _validate_plan_step_state(
     plan_status: str,
     steps: Sequence[PlanStepRecord],
     failures: list[str],
+    finish_hint: str,
 ) -> None:
     if not steps:
         failures.append(f"{relative_path}: missing steps")
@@ -658,10 +661,7 @@ def _validate_plan_step_state(
     if plan_status == "pending" and active_steps:
         failures.append(f"{relative_path}: pending plan cannot have active steps")
     if plan_status == "active" and all(step.status == "done" for step in steps):
-        failures.append(
-            f"{relative_path}: all steps are done but plan is still active "
-            "(set its status to pending)"
-        )
+        failures.append(f"{relative_path}: all steps are done {STILL_ACTIVE_TEXT} {finish_hint}")
 
 
 def _validate_closeout_step_order(
@@ -696,6 +696,7 @@ def _validate_plan_exit_criteria_state(
     plan_status: str,
     exit_criteria: Sequence[PlanExitCriterionRecord],
     failures: list[str],
+    finish_hint: str,
 ) -> None:
     if plan_status not in PLAN_STATUSES:
         return
@@ -715,8 +716,7 @@ def _validate_plan_exit_criteria_state(
         )
     if plan_status == "active" and all(criterion.status == "met" for criterion in exit_criteria):
         failures.append(
-            f"{relative_path}: all exit criteria are met but plan is still active "
-            "(set its status to pending)"
+            f"{relative_path}: all exit criteria are met {STILL_ACTIVE_TEXT} {finish_hint}"
         )
 
 
